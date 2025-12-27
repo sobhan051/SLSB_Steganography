@@ -1,5 +1,3 @@
-# secure_steganography.py
-
 import argparse
 import os
 import random
@@ -47,8 +45,7 @@ def generate_pixel_sequence(width, height, password):
     """
     # Create a list of all possible (x, y) coordinates
     pixels = [(x, y) for x in range(width) for y in range(height)]
-    
-    # Seed the random number generator with the password hash
+
     # This ensures the same password always produces the same sequence
     random.seed(password)
     
@@ -73,7 +70,6 @@ def encrypt(image_path, message, password, output_path):
         print(f"Error: The file '{image_path}' was not found.")
         return
 
-    # --- SECURITY LAYER 1: Encrypt the message ---
     # Generate a random salt for key derivation
     salt = os.urandom(16)
     key = derive_key(password, salt)
@@ -81,23 +77,18 @@ def encrypt(image_path, message, password, output_path):
     
     # Encrypt the message
     encrypted_message_bytes = f.encrypt(message.encode())
-    
-    # Prepend the salt to the encrypted message so we can extract it later
-    # The salt is not secret, it just needs to be available for decryption
+
     payload_to_hide = salt + encrypted_message_bytes
 
-    # --- Convert to binary and prepare for hiding ---
     full_message = payload_to_hide + DELIMITER.encode()
     binary_message = message_to_binary(full_message)
 
-    # --- Check capacity ---
     max_message_size = img.width * img.height * 3
     if len(binary_message) > max_message_size:
         raise ValueError(f"Message is too long to be hidden in this image. "
                          f"Max capacity is {max_message_size} bits, "
                          f"but message is {len(binary_message)} bits.")
 
-    # --- SECURITY LAYER 2: Use a pseudo-random pixel sequence ---
     pixel_sequence = generate_pixel_sequence(img.width, img.height, password)
     
     data_index = 0
@@ -148,7 +139,6 @@ def decrypt(image_path, password):
         print(f"Error: The file '{image_path}' was not found.")
         return None
 
-    # --- Use the same pseudo-random pixel sequence to read data ---
     pixel_sequence = generate_pixel_sequence(img.width, img.height, password)
     
     binary_message = ""
@@ -162,14 +152,14 @@ def decrypt(image_path, password):
         binary_message += str(g & 1)
         binary_message += str(b & 1)
 
-    # --- Convert binary to bytes ---
+    # Convert binary to bytes 
     full_payload_bytes = bytearray()
     for i in range(0, len(binary_message), 8):
         byte_str = binary_message[i:i+8]
         if len(byte_str) < 8: break
         full_payload_bytes.append(int(byte_str, 2))
 
-    # --- Find delimiter and extract the actual encrypted payload ---
+    # Find delimiter and extract the actual encrypted payload
     delimiter_bytes = DELIMITER.encode()
     delimiter_index = full_payload_bytes.find(delimiter_bytes)
     if delimiter_index == -1:
@@ -178,7 +168,6 @@ def decrypt(image_path, password):
         
     payload_with_salt = full_payload_bytes[:delimiter_index]
 
-    # --- SECURITY LAYER 1: Decrypt the message ---
     try:
         # Extract the salt (first 16 bytes) and convert to bytes
         salt = bytes(payload_with_salt[:16])
